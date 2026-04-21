@@ -167,6 +167,9 @@ public class SemanticModelController {
 		}
 	}
 
+	/**
+	 * TODO: 后续理解
+	 */
 	@PostMapping(value = "/import/excel", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 	public Mono<ApiResponse<BatchImportResult>> importExcel(@RequestPart("file") FilePart file,
 			@RequestPart("agentId") String agentId) {

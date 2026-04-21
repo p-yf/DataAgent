@@ -24,6 +24,9 @@ import org.apache.hc.client5.http.impl.auth.BasicCredentialsProvider;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.core5.http.HttpHost;
+import org.springframework.ai.anthropic.AnthropicChatModel;
+import org.springframework.ai.anthropic.AnthropicChatOptions;
+import org.springframework.ai.anthropic.api.AnthropicApi;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.document.MetadataMode;
 import org.springframework.ai.embedding.EmbeddingModel;
@@ -50,6 +53,7 @@ public class DynamicModelFactory {
 
 	/**
 	 * 统一使用 OpenAiChatModel，通过 baseUrl 实现多厂商兼容
+	 * 当 provider 为 "anthropic" 时，改用 AnthropicChatModel（支持 Anthropic 协议的模型，如 MiniMax）
 	 */
 	public ChatModel createChatModel(ModelConfigDTO config) {
 
@@ -58,8 +62,26 @@ public class DynamicModelFactory {
 		// 1. 验证参数
 		checkBasic(config);
 
-		// 2. 构建 OpenAiApi (核心通讯对象)
 		String apiKey = StringUtils.hasText(config.getApiKey()) ? config.getApiKey() : "";
+
+		// 2. 如果 baseUrl 包含 /anthropic，说明使用 Anthropic 协议（如 MiniMax Anthropic 兼容接口）
+		if (config.getBaseUrl().contains("/anthropic")) {
+			AnthropicApi anthropicApi = new AnthropicApi.Builder()
+				.baseUrl(config.getBaseUrl())
+				.apiKey(apiKey)
+				.build();
+			AnthropicChatOptions options = AnthropicChatOptions.builder()
+				.model(config.getModelName())
+				.temperature(config.getTemperature())
+				.maxTokens(config.getMaxTokens())
+				.build();
+			return AnthropicChatModel.builder()
+				.anthropicApi(anthropicApi)
+				.defaultOptions(options)
+				.build();
+		}
+
+		// 3. 默认：构建 OpenAiApi (核心通讯对象)
 		OpenAiApi.Builder apiBuilder = OpenAiApi.builder()
 			.apiKey(apiKey)
 			.baseUrl(config.getBaseUrl())
@@ -71,14 +93,14 @@ public class DynamicModelFactory {
 		}
 		OpenAiApi openAiApi = apiBuilder.build();
 
-		// 3. 构建运行时选项 (设置默认的模型名称，如 "deepseek-chat" 或 "gpt-4")
+		// 4. 构建运行时选项 (设置默认的模型名称，如 "deepseek-chat" 或 "gpt-4")
 		OpenAiChatOptions openAiChatOptions = OpenAiChatOptions.builder()
 			.model(config.getModelName())
 			.temperature(config.getTemperature())
 			.maxTokens(config.getMaxTokens())
 			.streamUsage(true)
 			.build();
-		// 4. 返回统一的 OpenAiChatModel
+		// 5. 返回统一的 OpenAiChatModel
 		return OpenAiChatModel.builder().openAiApi(openAiApi).defaultOptions(openAiChatOptions).build();
 	}
 
